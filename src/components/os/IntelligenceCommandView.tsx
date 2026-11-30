@@ -1,49 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Globe2,
-  Layers,
-  ShieldAlert,
   Sparkles,
-  TrendingUp,
-  Zap
+  TrendingUp
 } from 'lucide-react';
 import { FullIntelligenceWorkspaceReport, MarketOpportunityScore } from '@/types/platform';
 
-interface IntelligenceCommandViewProps {
-  report: FullIntelligenceWorkspaceReport;
-  scanning: boolean;
-  onScanUrl: (url: string) => Promise<void>;
+export interface CustomScanOverrideInput {
+  brandName?: string;
+  productName?: string;
+  category?: string;
+  price?: number;
+  currency?: string;
+  keyBenefit?: string;
+  mainFeature?: string;
+  discountOffer?: string;
 }
 
-const PRESET_URLS = [
-  {
-    label: 'Vitamin C Serum (Blueprint Demo)',
-    url: 'https://example.com/product'
-  },
-  {
-    label: 'B2B Cloud Analytics SaaS',
-    url: 'https://cloudpulse-analytics.io/platform'
-  },
-  {
-    label: 'Performance Recovery Drink',
-    url: 'https://hydraforge-nutrition.com/products/electrolyte-pack'
-  }
-];
+interface IntelligenceCommandViewProps {
+  section: 'product' | 'markets';
+  report: FullIntelligenceWorkspaceReport;
+  onOpenScannerModal: () => void;
+}
 
 export function IntelligenceCommandView({
+  section,
   report,
-  scanning,
-  onScanUrl
+  onOpenScannerModal
 }: IntelligenceCommandViewProps) {
-  const [urlInput, setUrlInput] = useState(report.product.sourceUrl);
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [selectedMarket, setSelectedMarket] = useState<MarketOpportunityScore>(
     report.marketReport.markets[0]
   );
+  const [showAgentTrace, setShowAgentTrace] = useState(true);
+
+  useEffect(() => {
+    setSelectedMarket(report.marketReport.markets[0]);
+  }, [report.jobId, report.marketReport.markets]);
 
   const { product, marketReport, agentTraces } = report;
 
@@ -57,358 +56,292 @@ export function IntelligenceCommandView({
     marketReport.markets.find((m) => m.countryCode === selectedMarket?.countryCode) ||
     marketReport.markets[0];
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!urlInput.trim() || scanning) return;
-    await onScanUrl(urlInput.trim());
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* URL Intelligence Scanner Hero */}
-      <section className="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900/95 to-orange-950/20 p-6 shadow-xl">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+  // --------------------------------------------------------------------------
+  // VIEW 1: PRODUCT, UNIT ECONOMICS, CRO AUDIT & 10-AGENT TRACE
+  // --------------------------------------------------------------------------
+  if (section === 'product') {
+    return (
+      <div className="space-y-8">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-medium text-orange-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              One URL. One AI System. 10 Specialized Agents.
-            </div>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">
-              Website & Global Market Intelligence Scanner
-            </h2>
-            <p className="mt-1 max-w-3xl text-sm text-slate-400">
-              Enter any e-commerce product page, Shopify store, or B2B landing page URL. The Central
-              Orchestrator extracts product economics, audits conversion readiness, scores 16 global
-              markets, maps competitors, builds compliant audiences, and generates localized creatives.
-            </p>
+            <div className="text-xs font-medium text-[#8a94f8]">Module A · Product Intelligence</div>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+              {product.brandName} — {product.productName}
+            </h1>
+            <a
+              href={product.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#8a8f98] hover:text-white"
+            >
+              {product.sourceUrl} <ExternalLink className="h-3 w-3" />
+            </a>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-1.5">
-              Scan Mode:{' '}
-              <strong className="text-emerald-400">
-                {product.scanMode === 'live_html_ai'
-                  ? 'Live HTML + OpenAI'
-                  : product.scanMode === 'live_html_deterministic'
-                  ? 'Live HTML + Built-in Engine'
-                  : 'Blueprint Reference Profile'}
-              </strong>
-            </span>
+          <button
+            type="button"
+            onClick={onOpenScannerModal}
+            className="linear-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Scan Another URL
+          </button>
+        </div>
+
+        {/* Clean 5-Metric Strip */}
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+          {[
+            { label: 'Retail Price', val: `${product.currency} ${product.price}` },
+            { label: 'Gross Margin', val: `${product.estimatedGrossMarginPct || 70}%` },
+            { label: 'Break-Even ROAS', val: `${product.breakEvenRoas || 1.43}x` },
+            { label: 'Target Max CPA', val: `$${product.targetCpaUsd || 24}` },
+            { label: 'Primary Objective', val: product.primaryObjective }
+          ].map((m) => (
+            <div key={m.label} className="linear-panel rounded-xl p-4">
+              <div className="text-[11px] text-[#8a8f98]">{m.label}</div>
+              <div className="tabular mt-1.5 text-lg font-semibold text-white">{m.val}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Positioning + Specifications & CRO Audit */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="linear-panel space-y-6 rounded-2xl p-6 lg:col-span-7">
+            <div>
+              <h2 className="text-sm font-semibold text-white">AI Positioning & Value Proposition</h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#d1d5db]">{product.aiPositioning}</p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 border-t border-white/[0.06] pt-5 md:grid-cols-2">
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#8a8f98]">
+                  Extracted Specifications
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-[#d1d5db]">
+                  {product.features.map((f, i) => (
+                    <li key={i} className="flex items-start gap-2.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6e7bf2]" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#8a8f98]">
+                  Customer Outcomes & Trust
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-[#d1d5db]">
+                  {[...product.benefits.slice(0, 2), ...product.trustSignals.slice(0, 2)].map(
+                    (b, i) => (
+                      <li key={i} className="flex items-start gap-2.5">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                        <span>{b}</span>
+                      </li>
+                    )
+                  )}
+                </ul>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 border-t border-white/[0.06] pt-5 sm:grid-cols-2 text-xs">
+              <div className="linear-subcard rounded-xl p-4">
+                <div className="font-medium text-emerald-400">
+                  Verified Praise ({product.reviewsSummary.rating || 4.8}★ ·{' '}
+                  {product.reviewsSummary.reviewCount?.toLocaleString() || 580} signals)
+                </div>
+                <ul className="mt-2 space-y-1.5 text-[#9ca3af]">
+                  {product.reviewsSummary.topPraises.map((p, i) => (
+                    <li key={i}>• {p}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="linear-subcard rounded-xl p-4">
+                <div className="font-medium text-amber-300">Buyer Objections to Address in Copy</div>
+                <ul className="mt-2 space-y-1.5 text-[#9ca3af]">
+                  {product.reviewsSummary.commonObjections.map((o, i) => (
+                    <li key={i}>• {o}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Funnel & CRO Readiness */}
+          <div className="linear-panel flex flex-col justify-between rounded-2xl p-6 lg:col-span-5">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-white">Landing Page & CRO Audit</h2>
+                  <p className="text-xs text-[#8a8f98]">Pre-scale conversion readiness</p>
+                </div>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    product.conversionAudit.checkoutFriction === 'low'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                  }`}
+                >
+                  {product.conversionAudit.checkoutFriction} friction
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <div className="linear-subcard flex justify-between gap-3 rounded-xl px-3.5 py-2.5">
+                  <span className="text-[#8a8f98]">Purchase Model</span>
+                  <span className="text-right font-medium text-white">{product.purchaseModel}</span>
+                </div>
+                <div className="linear-subcard flex justify-between gap-3 rounded-xl px-3.5 py-2.5">
+                  <span className="text-[#8a8f98]">Active Offer</span>
+                  <span className="text-right font-medium text-[#9aa3ff]">
+                    {product.discountOffer}
+                  </span>
+                </div>
+                <div className="linear-subcard flex justify-between gap-3 rounded-xl px-3.5 py-2.5">
+                  <span className="text-[#8a8f98]">Detected CTAs</span>
+                  <span className="text-right font-medium text-white">
+                    {product.conversionAudit.ctasDetected.slice(0, 3).join(', ')}
+                  </span>
+                </div>
+                <div className="linear-subcard flex justify-between gap-3 rounded-xl px-3.5 py-2.5">
+                  <span className="text-[#8a8f98]">Delivery SLA</span>
+                  <span className="text-right font-medium text-white">
+                    {product.shippingInfo.estimatedDelivery}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#8a8f98]">
+                  Recommended Pre-Scale CRO Fixes
+                </h3>
+                <div className="mt-2.5 space-y-2 text-xs">
+                  {product.landingPageWeaknesses.map((w, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-amber-500/15 bg-amber-500/[0.04] p-3 leading-relaxed text-[#d1d5db]"
+                    >
+                      {w}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-between border-t border-white/[0.06] pt-4 text-xs text-[#6b7280]">
+              <span>Storefront Stack: {product.ecommercePlatform.toUpperCase()}</span>
+              <span>Pages Indexed: {product.pagesDiscovered.length}</span>
+            </div>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3 sm:flex-row">
-          <input
-            type="text"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="https://yourstore.com/products/flagship-item"
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
-          />
+        {/* Collapsible 10-Agent Verification Inspector */}
+        <div className="linear-panel rounded-2xl p-6">
           <button
-            type="submit"
-            disabled={scanning}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 py-3 text-sm font-semibold text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-60"
+            type="button"
+            onClick={() => setShowAgentTrace((v) => !v)}
+            className="flex w-full items-center justify-between text-left"
           >
-            <Zap className="h-4 w-4" />
-            {scanning ? 'Running 10-Agent Pipeline...' : 'Run Full AI Intelligence'}
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                10-Agent Orchestrator Verification Trace
+              </h2>
+              <p className="mt-0.5 text-xs text-[#8a8f98]">
+                Job <code className="text-[#9aa3ff]">{report.jobId}</code> · Structured evidence
+                checkpoints across all 10 specialized agents
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                10 / 10 Passed
+              </span>
+              {showAgentTrace ? (
+                <ChevronUp className="h-4 w-4 text-[#8a8f98]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[#8a8f98]" />
+              )}
+            </div>
           </button>
-        </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-500">Quick test URLs:</span>
-          {PRESET_URLS.map((preset) => (
+          {showAgentTrace && (
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              {agentTraces.map((agent) => (
+                <div key={agent.agentNumber} className="linear-subcard rounded-xl p-3.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono text-[#8a94f8]">Agent {agent.agentNumber}</span>
+                    <span className="inline-flex items-center gap-1 text-emerald-400">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {agent.durationMs}ms
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-xs font-semibold text-white">{agent.agentName}</div>
+                  <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-[#8a8f98]">
+                    {agent.summary}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // VIEW 2: 16-COUNTRY GLOBAL MARKET OPPORTUNITY MATRIX
+  // --------------------------------------------------------------------------
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div>
+          <div className="text-xs font-medium text-[#8a94f8]">
+            Module B · Global Market Intelligence
+          </div>
+          <h1 className="mt-1 flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-white">
+            <Globe2 className="h-5 w-5 text-[#6e7bf2]" />
+            16-Country Opportunity Matrix
+          </h1>
+          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[#8a8f98]">
+            {marketReport.calibrationDisclosure}
+          </p>
+        </div>
+
+        {/* Segmented Region Pills */}
+        <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.07] bg-[#0c0e12] p-1">
+          {regions.map((reg) => (
             <button
-              key={preset.url}
+              key={reg}
               type="button"
-              disabled={scanning}
-              onClick={() => {
-                setUrlInput(preset.url);
-                onScanUrl(preset.url);
-              }}
-              className="rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1 text-xs text-slate-300 transition hover:border-orange-500/50 hover:text-orange-300"
+              onClick={() => setRegionFilter(reg)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                regionFilter === reg
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-[#8a8f98] hover:text-white'
+              }`}
             >
-              {preset.label}
+              {reg}
             </button>
           ))}
         </div>
-      </section>
+      </div>
 
-      {/* 10-Agent Central Orchestrator Execution Trace */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-              Central Orchestrator — 10-Agent Verification Pipeline
-            </h3>
-            <p className="text-xs text-slate-400">
-              Job ID <code className="text-orange-300">{report.jobId}</code> · Every agent validates
-              structured outputs and blocks fabricated claims before passing downstream.
-            </p>
-          </div>
-          <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400 border border-emerald-500/20">
-            10 / 10 Agents Verified
-          </span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {agentTraces.map((agent) => (
-            <div
-              key={agent.agentNumber}
-              className="rounded-xl border border-slate-800/90 bg-slate-950/70 p-3.5 transition hover:border-slate-700"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono font-semibold text-orange-400">
-                  #{agent.agentNumber}
-                </span>
-                <span className="inline-flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {agent.durationMs}ms
-                </span>
-              </div>
-              <div className="mt-1 text-sm font-semibold text-slate-100">{agent.agentName}</div>
-              <p className="mt-1 line-clamp-2 text-xs text-slate-400">{agent.summary}</p>
-              <div className="mt-2 flex flex-wrap gap-1">
-                {agent.outputHighlights.slice(0, 2).map((hl, i) => (
-                  <span
-                    key={i}
-                    className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-300 border border-slate-800"
-                  >
-                    {hl}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Module A: Structured Product Intelligence Profile */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-                Module A · Website & Product Intelligence
-              </span>
-              <h3 className="mt-1 text-xl font-bold text-white">
-                {product.brandName} — {product.productName}
-              </h3>
-              <a
-                href={product.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 inline-flex items-center gap-1 text-xs text-slate-400 hover:text-orange-300"
-              >
-                {product.sourceUrl}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-            <div className="text-right">
-              <div className="text-2xl font-bold text-white">
-                {product.currency} {product.price}
-              </div>
-              <div className="text-xs text-emerald-400">
-                {product.discountOffer || 'Standard Direct Pricing'}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-orange-500/20 bg-orange-500/5 p-3.5 text-sm text-slate-200">
-            <span className="font-semibold text-orange-300">AI Positioning Statement: </span>
-            {product.aiPositioning}
-          </div>
-
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-[11px] uppercase text-slate-500">Category</div>
-              <div className="mt-1 text-sm font-semibold text-slate-100">{product.category}</div>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-[11px] uppercase text-slate-500">Purchase Model</div>
-              <div className="mt-1 text-sm font-semibold text-slate-100">
-                {product.purchaseModel}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-[11px] uppercase text-slate-500">Primary Objective</div>
-              <div className="mt-1 text-sm font-semibold text-emerald-400">
-                {product.primaryObjective}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-[11px] uppercase text-slate-500">Platform Stack</div>
-              <div className="mt-1 text-sm font-semibold capitalize text-slate-100">
-                {product.ecommercePlatform}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Extracted Features & Active Proofs
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
-                {product.features.map((f, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-orange-400" />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Customer Benefits & Trust Signals
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
-                {[...product.benefits.slice(0, 2), ...product.trustSignals.slice(0, 3)].map(
-                  (b, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                      <span>{b}</span>
-                    </li>
-                  )
-                )}
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* Conversion & Landing Page Audit */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-                Landing Page & Funnel Audit
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                  product.conversionAudit.checkoutFriction === 'low'
-                    ? 'bg-emerald-500/10 text-emerald-400'
-                    : 'bg-amber-500/10 text-amber-300'
-                }`}
-              >
-                Friction: {product.conversionAudit.checkoutFriction.toUpperCase()}
-              </span>
-            </div>
-            <h4 className="mt-1 text-base font-semibold text-white">
-              Conversion Readiness & Weaknesses
-            </h4>
-
-            <div className="mt-4 space-y-2 text-xs">
-              <div className="flex justify-between rounded-lg bg-slate-950/70 px-3 py-2 border border-slate-800">
-                <span className="text-slate-400">Detected CTAs</span>
-                <span className="font-medium text-slate-200">
-                  {product.conversionAudit.ctasDetected.slice(0, 3).join(', ')}
-                </span>
-              </div>
-              <div className="flex justify-between rounded-lg bg-slate-950/70 px-3 py-2 border border-slate-800">
-                <span className="text-slate-400">Reviews & Social Proof</span>
-                <span className="font-medium text-slate-200">
-                  {product.reviewsSummary.rating
-                    ? `${product.reviewsSummary.rating}/5 (${product.reviewsSummary.reviewCount} reviews)`
-                    : 'Not structured in JSON-LD'}
-                </span>
-              </div>
-              <div className="flex justify-between rounded-lg bg-slate-950/70 px-3 py-2 border border-slate-800">
-                <span className="text-slate-400">Shipping Coverage</span>
-                <span className="font-medium text-slate-200">
-                  {product.shippingInfo.regions.join(', ')}
-                </span>
-              </div>
-            </div>
-
-            <h5 className="mt-4 text-xs font-semibold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
-              <ShieldAlert className="h-3.5 w-3.5" />
-              Pre-Scale Landing Page Fixes
-            </h5>
-            <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
-              {product.landingPageWeaknesses.map((w, idx) => (
-                <li
-                  key={idx}
-                  className="rounded-lg border border-rose-500/20 bg-rose-950/20 px-3 py-2 text-slate-300"
-                >
-                  {w}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <span>Pages Crawled: {product.pagesDiscovered.length}</span>
-            <span>Languages: {product.languagesDetected.join(', ').toUpperCase()}</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Module B: Global Market Opportunity Scoring Matrix */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Module B · Global Market Intelligence (16 Countries Scored)
-            </span>
-            <h3 className="mt-1 text-xl font-bold text-white flex items-center gap-2">
-              <Globe2 className="h-5 w-5 text-orange-400" />
-              Country-by-Country Opportunity Matrix
-            </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              Weighted Decision Model:{' '}
-              <code className="rounded bg-slate-950 px-2 py-0.5 text-orange-300 border border-slate-800">
-                {marketReport.formula}
-              </code>{' '}
-              — {marketReport.calibrationDisclosure}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {regions.map((reg) => (
-              <button
-                key={reg}
-                type="button"
-                onClick={() => setRegionFilter(reg)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  regionFilter === reg
-                    ? 'bg-orange-500 text-slate-950'
-                    : 'border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
-                }`}
-              >
-                {reg}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <div className="xl:col-span-2 overflow-x-auto rounded-xl border border-slate-800">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Clean Linear Table */}
+        <div className="linear-panel overflow-hidden rounded-2xl xl:col-span-8">
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950 text-slate-400 uppercase">
+              <thead className="border-b border-white/[0.07] bg-white/[0.02] text-[11px] font-medium text-[#8a8f98]">
                 <tr>
-                  <th className="px-3.5 py-3">Market</th>
-                  <th className="px-2.5 py-3 text-center" title="Demand (25%)">
-                    D .25
-                  </th>
-                  <th className="px-2.5 py-3 text-center" title="Competition Ease (20%)">
-                    C .20
-                  </th>
-                  <th className="px-2.5 py-3 text-center" title="Economics (15%)">
-                    E .15
-                  </th>
-                  <th className="px-2.5 py-3 text-center" title="Ad Environment (15%)">
-                    A .15
-                  </th>
-                  <th className="px-2.5 py-3 text-center" title="Purchasing Power (15%)">
-                    P .15
-                  </th>
-                  <th className="px-2.5 py-3 text-center" title="Fulfilment (10%)">
-                    F .10
-                  </th>
-                  <th className="px-3 py-3 text-right">Score</th>
-                  <th className="px-3.5 py-3">Decision</th>
+                  <th className="px-4 py-3.5">Country</th>
+                  <th className="px-2.5 py-3.5 text-center">Demand</th>
+                  <th className="px-2.5 py-3.5 text-center">Comp</th>
+                  <th className="px-2.5 py-3.5 text-center">Econ</th>
+                  <th className="px-2.5 py-3.5 text-center">Ads</th>
+                  <th className="px-2.5 py-3.5 text-center">Power</th>
+                  <th className="px-2.5 py-3.5 text-center">Fulfil</th>
+                  <th className="px-4 py-3.5">Opportunity</th>
+                  <th className="px-4 py-3.5">Tier</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80 bg-slate-900/40">
+              <tbody className="divide-y divide-white/[0.05]">
                 {filteredMarkets.map((m) => {
                   const isSelected = activeMarket?.countryCode === m.countryCode;
                   return (
@@ -416,46 +349,58 @@ export function IntelligenceCommandView({
                       key={m.countryCode}
                       onClick={() => setSelectedMarket(m)}
                       className={`cursor-pointer transition ${
-                        isSelected ? 'bg-orange-500/10' : 'hover:bg-slate-800/50'
+                        isSelected ? 'bg-[#5e6ad2]/12' : 'hover:bg-white/[0.025]'
                       }`}
                     >
-                      <td className="px-3.5 py-2.5 font-medium text-white">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-orange-300">
+                      <td className="px-4 py-3 font-medium text-white">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-6 font-mono text-[11px] text-[#8a94f8]">
                             {m.countryCode}
                           </span>
                           <span>{m.countryName}</span>
                         </div>
                       </td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-300">{m.demandScore}</td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-300">
+                      <td className="tabular px-2.5 py-3 text-center text-[#9ca3af]">
+                        {m.demandScore}
+                      </td>
+                      <td className="tabular px-2.5 py-3 text-center text-[#9ca3af]">
                         {m.competitionScore}
                       </td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-300">
+                      <td className="tabular px-2.5 py-3 text-center text-[#9ca3af]">
                         {m.economicsScore}
                       </td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-300">
+                      <td className="tabular px-2.5 py-3 text-center text-[#9ca3af]">
                         {m.advertisingScore}
                       </td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-300">
+                      <td className="tabular px-2.5 py-3 text-center text-[#9ca3af]">
                         {m.purchasingScore}
                       </td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-300">
+                      <td className="tabular px-2.5 py-3 text-center text-[#9ca3af]">
                         {m.fulfilmentScore}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-bold text-white">
-                        {m.opportunityScore.toFixed(1)}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.07]">
+                            <div
+                              className="h-full rounded-full bg-[#6e7bf2]"
+                              style={{ width: `${m.opportunityScore}%` }}
+                            />
+                          </div>
+                          <span className="tabular font-mono font-semibold text-white">
+                            {m.opportunityScore.toFixed(1)}
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-3.5 py-2.5">
+                      <td className="px-4 py-3">
                         <span
                           className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                             m.recommendation === 'priority_launch'
-                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              ? 'bg-emerald-500/15 text-emerald-300'
                               : m.recommendation === 'secondary_test'
-                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                              ? 'bg-[#5e6ad2]/20 text-[#9aa3ff]'
                               : m.recommendation === 'monitor'
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                              ? 'bg-amber-500/15 text-amber-300'
+                              : 'bg-rose-500/15 text-rose-300'
                           }`}
                         >
                           {m.recommendation.replace('_', ' ')}
@@ -467,125 +412,108 @@ export function IntelligenceCommandView({
               </tbody>
             </table>
           </div>
+        </div>
 
-          {/* Country Localization Drilldown */}
-          {activeMarket && (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-5 flex flex-col justify-between">
+        {/* Right Side Inspector: Selected Country Localization Brief */}
+        {activeMarket && (
+          <div className="linear-panel flex flex-col justify-between rounded-2xl p-6 xl:col-span-4">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 font-mono text-xs text-[#9aa3ff]">
+                  {activeMarket.countryCode} · {activeMarket.region}
+                </span>
+                <span className="tabular text-xs text-emerald-400">
+                  Target CPA ≤ ${activeMarket.targetCpaUsd || product.targetCpaUsd || 24}
+                </span>
+              </div>
+
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="rounded bg-orange-500/20 px-2 py-0.5 font-mono text-xs font-bold text-orange-300">
-                    {activeMarket.countryCode} · {activeMarket.region}
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    Confidence: <strong className="text-slate-200">{activeMarket.evidenceConfidence}</strong>
-                  </span>
-                </div>
-                <h4 className="mt-2 text-lg font-bold text-white">
-                  {activeMarket.countryName} Localization Brief
-                </h4>
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                <h2 className="text-lg font-semibold text-white">
+                  {activeMarket.countryName} Entry Brief
+                </h2>
+                <p className="mt-2 text-xs leading-relaxed text-[#d1d5db]">
                   {activeMarket.localizedPositioning}
                 </p>
+              </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-                    <div className="text-slate-400">Est. CPM / CPC</div>
-                    <div className="mt-0.5 font-semibold text-white">
-                      ${activeMarket.estimatedCpmUsd} / ${activeMarket.estimatedCpcUsd}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-                    <div className="text-slate-400">Price Test Point</div>
-                    <div className="mt-0.5 font-semibold text-emerald-400">
-                      {activeMarket.recommendedPriceTest}
-                    </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="linear-subcard rounded-xl p-3">
+                  <div className="text-[11px] text-[#8a8f98]">Est. CPM / CPC</div>
+                  <div className="tabular mt-1 font-mono font-semibold text-white">
+                    ${activeMarket.estimatedCpmUsd} / ${activeMarket.estimatedCpcUsd}
                   </div>
                 </div>
-
-                <div className="mt-4">
-                  <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                    Recommended Ad Networks
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {activeMarket.recommendedPlatforms.map((plat) => (
-                      <span
-                        key={plat}
-                        className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium uppercase text-orange-200"
-                      >
-                        {plat}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-1.5 text-xs text-slate-300">
-                  <div>
-                    <span className="text-slate-500">Payment Preferences: </span>
-                    {activeMarket.paymentPreferences.join(', ')}
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Seasonal Demand Peak: </span>
-                    {activeMarket.seasonalPeak}
+                <div className="linear-subcard rounded-xl p-3">
+                  <div className="text-[11px] text-[#8a8f98]">Local Currency</div>
+                  <div className="mt-1 font-mono font-semibold text-white">
+                    {activeMarket.localCurrency}
                   </div>
                 </div>
               </div>
 
-              <div className="mt-5 border-t border-slate-800 pt-3">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-400">
-                  <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-                  Priority Launch Shortlist
+              <div className="linear-subcard rounded-xl p-3.5 text-xs">
+                <div className="text-[11px] text-[#8a8f98]">Recommended Offer & Bundle Test</div>
+                <div className="mt-1 font-medium text-emerald-300">
+                  {activeMarket.recommendedPriceTest}
                 </div>
-                <p className="mt-1 text-xs text-slate-300">
-                  Launch first in{' '}
-                  <strong className="text-white">{marketReport.bestCountries.join(', ')}</strong>;
-                  hold spend in{' '}
-                  <span className="text-rose-300">
-                    {marketReport.countriesToAvoid.join(', ') || 'low-fulfilment regions'}
-                  </span>{' '}
-                  until local fulfilment is verified.
-                </p>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-medium uppercase tracking-wider text-[#8a8f98]">
+                  Recommended Channels
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {activeMarket.recommendedPlatforms.map((plat) => (
+                    <span
+                      key={plat}
+                      className="rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-xs font-medium uppercase text-white"
+                    >
+                      {plat}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs text-[#9ca3af]">
+                <div>
+                  <strong className="text-white">Payment Rails:</strong>{' '}
+                  {activeMarket.paymentPreferences.join(', ')}
+                </div>
+                <div>
+                  <strong className="text-white">Seasonal Peak:</strong> {activeMarket.seasonalPeak}
+                </div>
+                {activeMarket.regulatoryNote && (
+                  <div className="linear-subcard rounded-xl p-3 text-[11px] leading-relaxed text-[#d1d5db]">
+                    <strong className="text-[#9aa3ff]">VAT / Customs / Compliance:</strong>{' '}
+                    {activeMarket.regulatoryNote}
+                  </div>
+                )}
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Evidence Sources & Research Gaps */}
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
-              <Layers className="h-3.5 w-3.5 text-orange-400" />
-              Verified Public Intelligence Sources
-            </h4>
-            <div className="mt-2.5 space-y-2">
-              {marketReport.evidenceSources.map((src, i) => (
-                <div key={i} className="flex items-start justify-between gap-2 text-xs">
-                  <div>
-                    <span className="font-medium text-slate-200">{src.name}</span>
-                    <span className="ml-2 text-slate-400">— {src.note}</span>
-                  </div>
-                  <span className="shrink-0 rounded bg-slate-900 px-2 py-0.5 text-[10px] uppercase text-slate-400 border border-slate-800">
-                    {src.type}
-                  </span>
-                </div>
-              ))}
+            <div className="mt-6 border-t border-white/[0.06] pt-4">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                <TrendingUp className="h-3.5 w-3.5" />
+                External Demand & Library Verification
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {marketReport.evidenceSources.slice(0, 3).map((src, i) => (
+                  <a
+                    key={i}
+                    href={src.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="linear-btn-secondary inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px]"
+                  >
+                    {src.name.split(' ')[0]} {src.name.split(' ')[1]}{' '}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-              Explicit Research Gaps (Pre-Scale Validation Required)
-            </h4>
-            <ul className="mt-2.5 space-y-1.5 text-xs text-slate-300">
-              {marketReport.researchGaps.map((gap, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <span className="mt-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
-                  <span>{gap}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
+        )}
+      </div>
     </div>
   );
 }

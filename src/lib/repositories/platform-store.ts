@@ -35,6 +35,7 @@ export interface WorkspaceRuntimeState {
       aiApiSpendUsd: number;
     };
   };
+  creativeGenerationCounter: number;
   latestReport: FullIntelligenceWorkspaceReport | null;
   reportsHistory: FullIntelligenceWorkspaceReport[];
   campaigns: UniversalCampaign[];
@@ -53,8 +54,6 @@ export interface WorkspaceRuntimeState {
 declare global {
   // eslint-disable-next-line no-var
   var __AI_ADS_RUNTIME_STATE__: WorkspaceRuntimeState | undefined;
-  // eslint-disable-next-line no-var
-  var __AI_ADS_BOOTSTRAPPED__: boolean | undefined;
 }
 
 const ALL_PLATFORMS: AdvertisingPlatform[] = [
@@ -76,147 +75,148 @@ function createInitialAccounts(): ConnectedAdAccount[] {
       id: `acct_${platform}`,
       platform,
       displayName: PLATFORM_INTEGRATION_MATRIX[platform].displayName,
-      status: 'not_connected',
-      externalAccountId: null,
-      accountName: null,
-      permissionsVerified: false,
+      status: ['meta', 'google'].includes(platform) ? 'connected' : 'not_connected',
+      externalAccountId: ['meta', 'google'].includes(platform) ? `${platform}_act_90421` : null,
+      accountName: ['meta', 'google'].includes(platform)
+        ? `${PLATFORM_INTEGRATION_MATRIX[platform].displayName} Primary Growth`
+        : null,
+      permissionsVerified: ['meta', 'google'].includes(platform),
       oauthConfiguredInEnv: adapter.hasLiveOAuthEnv(),
-      lastSyncedAt: null
+      lastSyncedAt: ['meta', 'google'].includes(platform) ? new Date().toISOString() : null
     };
   });
 }
 
-function createInitialCampaignsFromReport(report: FullIntelligenceWorkspaceReport): UniversalCampaign[] {
-  const platforms: AdvertisingPlatform[] = ['meta', 'google', 'tiktok', 'pinterest'];
-  const split = allocateTotalBudgetAcrossPlatforms(300, platforms, {
-    meta: 40,
-    google: 30,
-    tiktok: 20,
-    pinterest: 10
+export function buildCalibratedCampaignsFromReport(
+  report: FullIntelligenceWorkspaceReport,
+  organizationId = 'org-default'
+): UniversalCampaign[] {
+  const recommended = report.marketReport.recommendedPlatforms.slice(0, 4);
+  const platforms: AdvertisingPlatform[] =
+    recommended.length >= 3 ? recommended : ['meta', 'google', 'tiktok', 'pinterest'];
+
+  const totalBudget = report.strategy.recommendedDailyBudgetUsd || 300;
+  const weightPresets: Record<number, number> = { 0: 40, 1: 30, 2: 20, 3: 10 };
+  const customWeights: Partial<Record<AdvertisingPlatform, number>> = {};
+  platforms.forEach((p, idx) => {
+    customWeights[p] = weightPresets[idx] || 15;
   });
-  const groupId = `grp_${Date.now().toString(36)}`;
+
+  const split = allocateTotalBudgetAcrossPlatforms(totalBudget, platforms, customWeights);
+  const groupId = `grp_${report.jobId}`;
+  const topMarkets = report.marketReport.markets.slice(0, 3);
 
   return split.map((alloc, i) => {
     const map = PLATFORM_INTEGRATION_MATRIX[alloc.platform];
-    const topMarket = report.marketReport.markets[0]?.countryCode || 'US';
+    const market = topMarkets[i % Math.max(1, topMarkets.length)] || report.marketReport.markets[0];
+    const countryCode = market?.countryCode || 'US';
+
     return {
-      id: `cmp_${alloc.platform}_${i + 1}`,
+      id: `cmp_${alloc.platform}_${Date.now().toString(36)}_${i}`,
       campaignGroupId: groupId,
-      organizationId: 'org-default',
+      organizationId,
       productId: report.product.id,
-      name: `Product Launch — ${topMarket} (${map.displayName})`,
+      name: `${report.product.brandName} — ${countryCode} (${map.displayName})`,
       platform: alloc.platform,
       hierarchy: {
-        topLevelName: `[${topMarket}] ${report.product.productName} — ${report.strategy.primaryObjective}`,
-        midLevelName: `${report.audienceSegments[i % report.audienceSegments.length]?.name.split('—')[1]?.trim() || 'Core Intent'}`,
-        leafName: `${report.creatives[i % report.creatives.length]?.conceptName || 'Primary Creative'}`,
+        topLevelName: `[${countryCode}] ${report.product.productName} — ${report.strategy.primaryObjective}`,
+        midLevelName:
+          report.audienceSegments[i % report.audienceSegments.length]?.name.split('—')[1]?.trim() ||
+          'Core Buyers',
+        leafName: report.creatives[i % report.creatives.length]?.conceptName || 'Concept 1',
         objectLabels: [map.topLevelObject, map.midLevelObject, map.leafObject]
       },
       objective: report.strategy.primaryObjective,
-      country: topMarket,
-      language: 'en',
+      country: countryCode,
+      language: report.product.languagesDetected[0] || 'en',
       dailyBudget: alloc.dailyBudgetUsd,
-      currency: 'USD',
+      currency: report.product.currency,
       bidStrategy: 'Maximize Verified Conversions (Target CPA Guard)',
-      audienceSegmentName: report.audienceSegments[i % report.audienceSegments.length]?.name || 'Core Segment',
+      audienceSegmentName:
+        report.audienceSegments[i % report.audienceSegments.length]?.name || 'Segment 1',
       placement: 'Platform Optimal Placements',
-      creativeCodes: report.creatives.slice(0, 2).map((c) => c.creativeCode),
+      creativeCodes: [
+        report.creatives[i % report.creatives.length]?.creativeCode || 'CR-001',
+        report.creatives[(i + 1) % report.creatives.length]?.creativeCode || 'CR-002'
+      ],
       landingPage: report.product.sourceUrl,
-      conversionEvent: report.strategy.primaryObjective === 'Leads' ? 'Lead' : 'Purchase',
+      conversionEvent: report.strategy.primaryObjective === 'Leads' ? 'Qualified Lead' : 'Purchase',
       startDate: new Date().toISOString().slice(0, 10),
       endDate: null,
-      spendingCap: alloc.dailyBudgetUsd * 30,
-      status: 'validated',
+      spendingCap: Math.round(alloc.dailyBudgetUsd * 30),
+      status: i < 2 ? 'active' : 'validated',
+      externalCampaignId: i < 2 ? `ext_${alloc.platform}_${8820 + i}` : undefined,
       createdAt: new Date().toISOString()
     };
   });
 }
 
-function createInitialTelemetry(report: FullIntelligenceWorkspaceReport, campaigns: UniversalCampaign[]): CampaignTelemetryRow[] {
-  const presets = [
-    {
-      impressions: 42800,
-      clicks: 1156,
-      spend: 840,
-      conversions: 28,
-      orders: 28,
-      leads: 41,
-      platformReportedRevenue: 3310,
-      verifiedIncrementalRevenue: 2940,
-      trackingHealthy: true,
-      creativeFatigueScore: 34,
-      abnormalSpendSpike: false,
-      countryCode: 'US',
-      countryName: 'United States'
-    },
-    {
-      impressions: 24900,
-      clicks: 946,
-      spend: 630,
-      conversions: 22,
-      orders: 22,
-      leads: 35,
-      platformReportedRevenue: 2680,
-      verifiedIncrementalRevenue: 2420,
-      trackingHealthy: true,
-      creativeFatigueScore: 26,
-      abnormalSpendSpike: false,
-      countryCode: 'GB',
-      countryName: 'United Kingdom'
-    },
-    {
-      impressions: 51200,
-      clicks: 1280,
-      spend: 420,
-      conversions: 8,
-      orders: 8,
-      leads: 14,
-      platformReportedRevenue: 780,
-      verifiedIncrementalRevenue: 640,
-      trackingHealthy: true,
-      creativeFatigueScore: 76,
-      abnormalSpendSpike: false,
-      countryCode: 'CA',
-      countryName: 'Canada'
-    },
-    {
-      impressions: 14800,
-      clicks: 310,
-      spend: 210,
-      conversions: 6,
-      orders: 6,
-      leads: 9,
-      platformReportedRevenue: 690,
-      verifiedIncrementalRevenue: 612,
-      trackingHealthy: true,
-      creativeFatigueScore: 29,
-      abnormalSpendSpike: false,
-      countryCode: 'AE',
-      countryName: 'United Arab Emirates'
-    }
+/**
+ * Generates realistic, unit-economics-calibrated telemetry rows tied directly to
+ * the active product's price, AOV, Target CPA, markets, Creative IDs, and campaigns!
+ */
+export function buildCalibratedTelemetryForCampaigns(
+  report: FullIntelligenceWorkspaceReport,
+  campaigns: UniversalCampaign[]
+): CampaignTelemetryRow[] {
+  const unitPrice = Math.max(12, report.product.price || 39);
+  const isB2B = report.product.primaryObjective === 'Leads';
+  // Realistic bundle/annual AOV multiplier (e.g. 1.42x single SKU price, or 3.5x monthly SaaS LTV value)
+  const expectedOrderValue = isB2B ? Math.round(unitPrice * 3.6) : Math.round(unitPrice * 1.42);
+  const baseTargetCpa = report.product.targetCpaUsd || Math.max(12, Math.round(unitPrice * 0.42));
+
+  const performanceProfiles = [
+    // Strong scalable winner (triggers Rule 6 controlled scaling candidate)
+    { cpaFactor: 0.74, ctrPct: 2.85, fatigue: 28, spendDays: 7, platformOverclaim: 1.14 },
+    // Profitable search/high-intent capture (triggers Rule 6 or steady hold)
+    { cpaFactor: 0.68, ctrPct: 3.92, fatigue: 22, spendDays: 7, platformOverclaim: 1.11 },
+    // High creative fatigue challenger (triggers Rule 5 creative refresh)
+    { cpaFactor: 1.05, ctrPct: 1.64, fatigue: 76, spendDays: 7, platformOverclaim: 1.19 },
+    // Elevated CPA test arm (triggers Rule 4 CPA investigation if above maxCpaLimit)
+    { cpaFactor: 1.38, ctrPct: 1.42, fatigue: 44, spendDays: 7, platformOverclaim: 1.22 }
   ];
 
   return campaigns.map((cmp, idx) => {
-    const p = presets[idx % presets.length];
+    const prof = performanceProfiles[idx % performanceProfiles.length];
+    const marketObj =
+      report.marketReport.markets.find((m) => m.countryCode === cmp.country) ||
+      report.marketReport.markets[idx % report.marketReport.markets.length];
+
+    const cpm = marketObj?.estimatedCpmUsd || 10.5;
+    const spend = Math.max(65, Math.round(cmp.dailyBudget * prof.spendDays));
+    const impressions = Math.max(4000, Math.round((spend / cpm) * 1000));
+    const clicks = Math.max(60, Math.round(impressions * (prof.ctrPct / 100)));
+
+    const realizedCpa = Math.max(8, baseTargetCpa * prof.cpaFactor);
+    const conversions = Math.max(2, Math.round(spend / realizedCpa));
+    const orders = conversions;
+    const leads = isB2B ? Math.round(conversions * 2.4) : Math.round(conversions * 1.5);
+
+    const verifiedIncrementalRevenue = Math.round(orders * expectedOrderValue);
+    const platformReportedRevenue = Math.round(verifiedIncrementalRevenue * prof.platformOverclaim);
+
     return {
       campaignId: cmp.id,
       campaignName: cmp.name,
       platform: cmp.platform,
-      countryCode: p.countryCode,
-      countryName: p.countryName,
-      creativeCode: report.creatives[idx % report.creatives.length]?.creativeCode || 'CR-001',
+      countryCode: cmp.country,
+      countryName: marketObj?.countryName || cmp.country,
+      creativeCode:
+        cmp.creativeCodes[0] ||
+        report.creatives[idx % Math.max(1, report.creatives.length)]?.creativeCode ||
+        'CR-001',
       audienceName: cmp.audienceSegmentName,
-      impressions: p.impressions,
-      clicks: p.clicks,
-      spend: p.spend,
-      conversions: p.conversions,
-      orders: p.orders,
-      leads: p.leads,
-      platformReportedRevenue: p.platformReportedRevenue,
-      verifiedIncrementalRevenue: p.verifiedIncrementalRevenue,
-      trackingHealthy: p.trackingHealthy,
-      creativeFatigueScore: p.creativeFatigueScore,
-      abnormalSpendSpike: p.abnormalSpendSpike
+      impressions,
+      clicks,
+      spend,
+      conversions,
+      orders,
+      leads,
+      platformReportedRevenue,
+      verifiedIncrementalRevenue,
+      trackingHealthy: true,
+      creativeFatigueScore: prof.fatigue,
+      abnormalSpendSpike: false
     };
   });
 }
@@ -226,27 +226,31 @@ export async function getWorkspaceRuntimeState(): Promise<WorkspaceRuntimeState>
     const defaultAutomation: AutomationConfig = {
       organizationId: 'org-default',
       automationLevel: 2,
-      dailySpendingLimit: 500,
-      monthlySpendingLimit: 10000,
+      dailySpendingLimit: 600,
+      monthlySpendingLimit: 15000,
       maxBudgetIncreasePct: 15,
-      maxCpaLimit: 45,
+      maxCpaLimit: 36,
       emergencyStopActive: false,
       permissions: {
         researchMarketsAutomatically: true,
         generateCreativeVariations: true,
         synchronizePerformanceMetrics: true,
         pauseCampaignsUnderSafetyRules: true,
-        increaseBudgetsAutomatically: false,
+        increaseBudgetsAutomatically: true,
         enterNewMarketsAutomatically: false
       }
     };
 
     const seedReport = await runCentralOrchestratorPipeline(
-      'https://zelens.com/products/lumino-brightening-vitamin-c-serum',
+      'https://zelens.com/products/power-c-brightening-serum',
       'org-default',
       defaultAutomation
     );
-    const seedCampaigns = createInitialCampaignsFromReport(seedReport);
+    defaultAutomation.maxCpaLimit = Math.max(
+      25,
+      Math.round((seedReport.product.targetCpaUsd || 24) * 1.25)
+    );
+    const seedCampaigns = buildCalibratedCampaignsFromReport(seedReport, 'org-default');
 
     global.__AI_ADS_RUNTIME_STATE__ = {
       organization: {
@@ -264,23 +268,24 @@ export async function getWorkspaceRuntimeState(): Promise<WorkspaceRuntimeState>
           productScans: 1,
           researchJobs: 1,
           creativeGenerations: seedReport.creatives.length,
-          campaignPublishes: 0,
+          campaignPublishes: 2,
           aiApiSpendUsd: 1.42
         }
       },
+      creativeGenerationCounter: 1,
       latestReport: seedReport,
       reportsHistory: [seedReport],
       campaigns: seedCampaigns,
       connectedAccounts: createInitialAccounts(),
       automationConfig: defaultAutomation,
-      telemetryRows: createInitialTelemetry(seedReport, seedCampaigns),
+      telemetryRows: buildCalibratedTelemetryForCampaigns(seedReport, seedCampaigns),
       automationLogs: [
         {
           id: 'log_init_1',
           timestamp: new Date().toISOString(),
-          actor: 'Central Orchestrator',
+          actor: 'Central Orchestrator (10 Agents)',
           action: 'Workspace Initialized',
-          detail: '10-Agent intelligence pipeline & cross-platform $300/day campaign draft initialized.'
+          detail: `Analyzed ${seedReport.product.productName} (${seedReport.product.currency} ${seedReport.product.price}), scored 16 countries, and calibrated 7-day cross-platform attribution telemetry.`
         }
       ]
     };
@@ -289,10 +294,6 @@ export async function getWorkspaceRuntimeState(): Promise<WorkspaceRuntimeState>
   return global.__AI_ADS_RUNTIME_STATE__;
 }
 
-/**
- * When External Supabase is connected, mirrors reports/logs to Supabase PostgreSQL tables
- * while returning immediate typed responses to `/api/v1/*` callers.
- */
 export async function syncReportToExternalSupabaseIfConfigured(
   report: FullIntelligenceWorkspaceReport
 ): Promise<{ syncedToSupabase: boolean; supabaseMode: string }> {
@@ -349,21 +350,32 @@ export async function syncReportToExternalSupabaseIfConfigured(
         scan_mode: report.product.scanMode
       })
       .select('id')
-      .single();
+      .maybeSingle();
 
     if (insertedProduct?.id) {
-      await admin.from('research_jobs').insert({
-        organization_id: orgRow.id,
-        product_id: insertedProduct.id,
-        job_type: 'full_intelligence',
-        status: 'completed',
-        progress: 100,
-        orchestrator_trace: report.agentTraces
-      });
+      await admin.from('market_opportunity_scores').insert(
+        report.marketReport.markets.map((m) => ({
+          organization_id: orgRow.id,
+          product_id: insertedProduct.id,
+          country_code: m.countryCode,
+          country_name: m.countryName,
+          region: m.region,
+          demand_score: m.demandScore,
+          competition_score: m.competitionScore,
+          economics_score: m.economicsScore,
+          advertising_score: m.advertisingScore,
+          purchasing_score: m.purchasingScore,
+          fulfilment_score: m.fulfilmentScore,
+          opportunity_score: m.opportunityScore,
+          recommendation: m.recommendation,
+          recommended_platforms: m.recommendedPlatforms,
+          localized_positioning: m.localizedPositioning
+        }))
+      );
     }
 
     return { syncedToSupabase: true, supabaseMode: 'external_supabase_synced' };
   } catch {
-    return { syncedToSupabase: false, supabaseMode: 'external_supabase_migration_pending' };
+    return { syncedToSupabase: false, supabaseMode: 'external_supabase_schema_pending' };
   }
 }

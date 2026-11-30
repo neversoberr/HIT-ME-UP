@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
-  BarChart3,
+  AlertOctagon,
   Bot,
+  CheckCircle2,
   CreditCard,
-  OctagonAlert,
-  Shield,
-  Sliders
+  Play,
+  RefreshCw,
+  TrendingUp
 } from 'lucide-react';
 import {
   AnalyticsOverview,
@@ -18,621 +19,636 @@ import {
   SubscriptionTier
 } from '@/types/platform';
 
-interface AnalyticsAutomationAdminViewProps {
-  analytics: AnalyticsOverview;
-  automationConfig: AutomationConfig;
-  optimizationDecisions: OptimizationDecision[];
-  automationLogs: {
-    id: string;
-    timestamp: string;
-    actor: string;
-    action: string;
-    detail: string;
-  }[];
-  subscription: {
-    tier: SubscriptionTier;
-    status: string;
-    monthlyPriceUsd: number;
-    usageThisMonth: {
-      productScans: number;
-      researchJobs: number;
-      creativeGenerations: number;
-      campaignPublishes: number;
-    };
+export interface WorkspaceSubscriptionState {
+  tier: SubscriptionTier;
+  monthlyPriceUsd: number;
+  status: string;
+  usageThisMonth: {
+    productScans: number;
+    researchJobs: number;
+    creativeGenerations: number;
+    campaignPublishes: number;
   };
+}
+
+export interface AutomationAuditLogItem {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+interface AnalyticsAutomationAdminViewProps {
+  section: 'attribution' | 'autopilot';
+  analytics: AnalyticsOverview;
+  optimizationDecisions: OptimizationDecision[];
+  automationConfig: AutomationConfig;
+  automationLogs: AutomationAuditLogItem[];
+  subscription: WorkspaceSubscriptionState;
+  supabaseConfigured: boolean;
   onRefreshWorkspace: () => Promise<void>;
 }
 
-interface AdminSnapshot {
-  kpis: {
-    totalRegisteredCustomers: number;
-    activeSubscriptions: number;
-    monthlyRecurringRevenueUsd: number;
-    monthlyChurnPct: number;
-    aiApiConsumptionUsd: number;
-    grossMarginPct: number;
-    failedJobs24h: number;
-    integrationErrors24h: number;
-  };
-  infrastructureHealth: Record<string, string>;
-}
-
-const PLANS: {
-  tier: SubscriptionTier;
-  name: string;
-  price: string;
-  desc: string;
-  perks: string[];
-}[] = [
-  {
-    tier: 'starter',
-    name: 'Starter',
-    price: '$29/mo',
-    desc: 'Solo founders testing product-market fit',
-    perks: ['10 URL product scans/mo', 'Competitor discovery', 'Basic AI copy & creatives', '1 workspace']
-  },
-  {
-    tier: 'growth',
-    name: 'Growth',
-    price: '$99/mo',
-    desc: 'Scaling D2C & multi-channel advertisers',
-    perks: ['16-country market scoring', 'Expanded ad library analysis', 'Multiple ad accounts', 'Cross-platform analytics']
-  },
-  {
-    tier: 'professional',
-    name: 'Professional',
-    price: '$299/mo',
-    desc: 'Full 10-agent automation & Creative Studio',
-    perks: ['Full 10-Agent Orchestrator', 'Video scripts + 25 variants', 'Autonomous optimizer + spend caps', 'Multi-user RBAC']
-  },
-  {
-    tier: 'enterprise',
-    name: 'Enterprise',
-    price: 'Custom',
-    desc: 'Global brands & agencies with custom SLAs',
-    perks: ['Custom spend governance', 'Approval workflows', 'Dedicated queues & API access', 'Enterprise compliance SLA']
-  }
+const PLAN_OPTIONS: { tier: SubscriptionTier; label: string; monthlyPriceUsd: number }[] = [
+  { tier: 'starter', label: 'Starter', monthlyPriceUsd: 29 },
+  { tier: 'growth', label: 'Growth', monthlyPriceUsd: 99 },
+  { tier: 'professional', label: 'Professional', monthlyPriceUsd: 299 },
+  { tier: 'enterprise', label: 'Enterprise', monthlyPriceUsd: 999 }
 ];
 
 export function AnalyticsAutomationAdminView({
+  section,
   analytics,
-  automationConfig,
   optimizationDecisions,
+  automationConfig,
   automationLogs,
   subscription,
+  supabaseConfigured,
   onRefreshWorkspace
 }: AnalyticsAutomationAdminViewProps) {
-  const [dailyCap, setDailyCap] = useState(automationConfig.dailySpendingLimit);
-  const [monthlyCap, setMonthlyCap] = useState(automationConfig.monthlySpendingLimit);
-  const [maxStepPct, setMaxStepPct] = useState(automationConfig.maxBudgetIncreasePct);
-  const [maxCpa, setMaxCpa] = useState(automationConfig.maxCpaLimit);
-  const [savingGov, setSavingGov] = useState(false);
-  const [adminData, setAdminData] = useState<AdminSnapshot | null>(null);
-  const [switchingPlan, setSwitchingPlan] = useState<string | null>(null);
+  const [limitInput, setLimitInput] = useState<number>(automationConfig.dailySpendingLimit);
+  const [maxCpaInput, setMaxCpaInput] = useState<number>(automationConfig.maxCpaLimit);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/v1/admin')
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.ok) setAdminData(j.data as AdminSnapshot);
-      })
-      .catch(() => {});
-  }, []);
+    setLimitInput(automationConfig.dailySpendingLimit);
+    setMaxCpaInput(automationConfig.maxCpaLimit);
+  }, [automationConfig.dailySpendingLimit, automationConfig.maxCpaLimit]);
 
-  const updateAutomationSettings = async (patch: Partial<AutomationConfig>) => {
-    setSavingGov(true);
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const handleSimulateBatch = async () => {
+    setBusy(true);
     try {
-      await fetch('/api/v1/automation/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch)
-      });
-      await onRefreshWorkspace();
+      const res = await fetch('/api/v1/analytics/simulate', { method: 'POST' });
+      const json = await res.json();
+      if (json.ok) {
+        showToast('Ingested & deduplicated a fresh 7-day attribution telemetry batch.');
+        await onRefreshWorkspace();
+      }
     } finally {
-      setSavingGov(false);
+      setBusy(false);
     }
   };
 
-  const triggerEmergencyStop = async (active: boolean) => {
-    setSavingGov(true);
+  const updateAutopilotSettings = async (
+    newLevel?: AutomationLevel,
+    newLimit?: number,
+    newMaxCpa?: number
+  ) => {
+    setBusy(true);
     try {
-      await fetch('/api/v1/automation/pause-all', {
+      const res = await fetch('/api/v1/automation/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active })
+        body: JSON.stringify({
+          automationLevel: newLevel ?? automationConfig.automationLevel,
+          dailySpendingLimit: newLimit ?? limitInput,
+          maxCpaLimit: newMaxCpa ?? maxCpaInput
+        })
       });
-      await onRefreshWorkspace();
+      const json = await res.json();
+      if (json.ok) {
+        showToast(
+          `Governance updated: Level ${json.data.automationLevel} · $${json.data.dailySpendingLimit}/day cap · Max CPA $${json.data.maxCpaLimit}.`
+        );
+        await onRefreshWorkspace();
+      }
     } finally {
-      setSavingGov(false);
+      setBusy(false);
     }
   };
 
-  const handlePlanChange = async (tier: SubscriptionTier) => {
-    setSwitchingPlan(tier);
+  const handleExecuteCycle = async () => {
+    setBusy(true);
     try {
-      await fetch('/api/v1/billing/subscribe', {
+      const res = await fetch('/api/v1/optimization/execute', { method: 'POST' });
+      const json = await res.json();
+      if (json.ok) {
+        showToast(
+          `Executed Level ${automationConfig.automationLevel} optimization cycle across ${optimizationDecisions.length} evaluated campaigns.`
+        );
+        await onRefreshWorkspace();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEmergencyStop = async (activate: boolean) => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/v1/automation/pause-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: activate })
+      });
+      const json = await res.json();
+      if (json.ok) {
+        showToast(
+          activate
+            ? 'Emergency Stop engaged: all active campaigns paused immediately.'
+            : 'Emergency Stop released: campaigns remain paused for manual review.'
+        );
+        await onRefreshWorkspace();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTierSwitch = async (tier: SubscriptionTier) => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/v1/billing/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tier })
       });
-      await onRefreshWorkspace();
+      const json = await res.json();
+      if (json.ok) {
+        showToast(`Switched workspace plan to ${tier.toUpperCase()}.`);
+        await onRefreshWorkspace();
+      }
     } finally {
-      setSwitchingPlan(null);
+      setBusy(false);
     }
   };
 
-  const { totals } = analytics;
+  // --------------------------------------------------------------------------
+  // VIEW 1: DEDUPLICATED ATTRIBUTION, MULTI-TOUCH MODELS & CREATIVE FATIGUE
+  // --------------------------------------------------------------------------
+  if (section === 'attribution') {
+    const { totals } = analytics;
+    const inflationPct =
+      totals.verifiedIncrementalRevenue > 0
+        ? Math.round(
+            ((totals.platformReportedRevenue - totals.verifiedIncrementalRevenue) /
+              totals.verifiedIncrementalRevenue) *
+              100
+          )
+        : 0;
 
-  return (
-    <div className="space-y-6">
-      {/* Performance & Multi-Touch Attribution Analytics */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+    return (
+      <div className="space-y-8">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Performance & Deduplicated Attribution Engine
-            </span>
-            <h2 className="mt-1 text-xl font-bold text-white flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-orange-400" />
-              Verified Incremental Revenue vs. Platform-Reported Claims
+            <div className="text-xs font-medium text-[#8a94f8]">
+              Module H · Unified Attribution & Creative Fatigue
+            </div>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+              Deduplicated Storefront Revenue vs. Ad-Platform Claims
+            </h1>
+            <p className="mt-1 max-w-3xl text-xs text-[#8a8f98]">
+              {analytics.attributionDisclosure}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleSimulateBatch}
+            className="linear-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+            Simulate +7d Telemetry
+          </button>
+        </div>
+
+        {toast && (
+          <div className="rounded-xl border border-[#5e6ad2]/40 bg-[#5e6ad2]/15 px-4 py-3 text-xs text-white">
+            {toast}
+          </div>
+        )}
+
+        {/* 6 Clean KPI Cards */}
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { label: 'Total Spend', val: `$${totals.spend.toLocaleString()}` },
+            {
+              label: 'Verified Revenue',
+              val: `$${totals.verifiedIncrementalRevenue.toLocaleString()}`
+            },
+            {
+              label: 'Platform Claimed',
+              val: `$${totals.platformReportedRevenue.toLocaleString()} (+${inflationPct}%)`
+            },
+            { label: 'Verified ROAS', val: `${totals.verifiedRoas}x` },
+            { label: 'Average CPA', val: `$${totals.cpa}` },
+            { label: 'CTR / CVR', val: `${totals.ctr}% / ${totals.cvr}%` }
+          ].map((kpi) => (
+            <div key={kpi.label} className="linear-panel rounded-2xl p-4">
+              <div className="text-[11px] text-[#8a8f98]">{kpi.label}</div>
+              <div className="tabular mt-1.5 font-mono text-lg font-semibold text-white">
+                {kpi.val}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Attribution Models + Channel Breakdown */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="linear-panel space-y-4 rounded-2xl p-6 lg:col-span-5">
+            <h2 className="text-sm font-semibold text-white">
+              Multi-Touch Attribution Model Comparison
             </h2>
-            <p className="mt-1 text-xs text-slate-400">{analytics.attributionDisclosure}</p>
-          </div>
-        </div>
-
-        {/* Exact Blueprint Formulas KPI Strip */}
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] uppercase text-slate-500">Total Spend</div>
-            <div className="mt-1 font-mono text-base font-bold text-white">
-              ${totals.spend.toLocaleString()}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] uppercase text-slate-500">Platform Rev</div>
-            <div className="mt-1 font-mono text-base font-bold text-slate-300">
-              ${totals.platformReportedRevenue.toLocaleString()}
-            </div>
-          </div>
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3">
-            <div className="text-[10px] uppercase text-emerald-400">Verified Rev</div>
-            <div className="mt-1 font-mono text-base font-bold text-emerald-300">
-              ${totals.verifiedIncrementalRevenue.toLocaleString()}
-            </div>
-          </div>
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3">
-            <div className="text-[10px] uppercase text-emerald-400">Verified ROAS</div>
-            <div className="mt-1 font-mono text-base font-bold text-emerald-300">
-              {totals.verifiedRoas.toFixed(2)}x
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] uppercase text-slate-500">CTR (Clk/Imp)</div>
-            <div className="mt-1 font-mono text-base font-bold text-white">
-              {totals.ctr.toFixed(2)}%
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] uppercase text-slate-500">CPC / CPM</div>
-            <div className="mt-1 font-mono text-sm font-bold text-white">
-              ${totals.cpc.toFixed(2)} / ${totals.cpm.toFixed(1)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] uppercase text-slate-500">CPA (Spd/Conv)</div>
-            <div className="mt-1 font-mono text-base font-bold text-orange-300">
-              ${totals.cpa.toFixed(2)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <div className="text-[10px] uppercase text-slate-500">CVR / AOV</div>
-            <div className="mt-1 font-mono text-sm font-bold text-white">
-              {totals.cvr.toFixed(2)}% / ${totals.aov.toFixed(0)}
-            </div>
-          </div>
-        </div>
-
-        {/* Multi-Touch Attribution + Platform & Creative Performance */}
-        <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              5 Attribution Models Comparison
-            </h3>
-            <div className="mt-3 space-y-2 text-xs">
+            <div className="space-y-3 text-xs">
               {analytics.attributionModels.map((m) => (
                 <div
                   key={m.model}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2"
+                  className="linear-subcard flex items-center justify-between rounded-xl px-4 py-3"
                 >
-                  <span className="font-medium text-slate-200">{m.label}</span>
-                  <span className="font-mono text-slate-300">
-                    ${m.attributedRevenue.toLocaleString()} ·{' '}
-                    <strong className="text-emerald-400">{m.roas.toFixed(2)}x</strong>
+                  <div>
+                    <div className="font-medium text-white">{m.label}</div>
+                    <div className="text-[11px] text-[#8a8f98]">
+                      Attributed: ${m.attributedRevenue.toLocaleString()}
+                    </div>
+                  </div>
+                  <span className="tabular font-mono text-sm font-semibold text-emerald-400">
+                    {m.roas}x ROAS
                   </span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Performance by Ad Network
-            </h3>
-            <div className="mt-3 space-y-2 text-xs">
-              {analytics.byPlatform.map((row) => (
-                <div
-                  key={row.platform}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2"
-                >
-                  <div>
-                    <span className="font-bold uppercase text-white">{row.platform}</span>
-                    <span className="ml-2 text-slate-400">${row.spend} spend</span>
-                  </div>
-                  <div className="font-mono text-right">
-                    <span className="text-slate-300">CPA ${row.cpa.toFixed(2)}</span> ·{' '}
-                    <strong className="text-emerald-400">{row.roas.toFixed(2)}x</strong>
-                  </div>
-                </div>
-              ))}
+          <div className="linear-panel overflow-hidden rounded-2xl lg:col-span-7">
+            <div className="border-b border-white/[0.06] px-5 py-4 text-xs font-semibold text-white">
+              Channel Breakdown (Platform Claimed vs. Verified Revenue)
             </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Creative ID Attribution & Fatigue Monitor
-            </h3>
-            <div className="mt-3 space-y-2 text-xs">
-              {analytics.byCreative.map((cr) => (
-                <div
-                  key={cr.creativeCode}
-                  className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="font-mono text-[11px] text-orange-300">{cr.creativeCode}</div>
-                    <div className="text-slate-200 font-medium">{cr.conceptName}</div>
-                  </div>
-                  <div className="text-right font-mono text-[11px]">
-                    <div className="text-emerald-400">{cr.roas.toFixed(2)}x ROAS</div>
-                    <div
-                      className={
-                        cr.fatigueScore > 65 ? 'text-rose-400' : 'text-slate-400'
-                      }
-                    >
-                      Fatigue: {cr.fatigueScore}/100
-                    </div>
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/[0.06] text-[11px] text-[#8a8f98]">
+                  <tr>
+                    <th className="px-5 py-3">Platform</th>
+                    <th className="px-3 py-3 text-right">Spend</th>
+                    <th className="px-3 py-3 text-right">Claimed Rev</th>
+                    <th className="px-3 py-3 text-right">Verified Rev</th>
+                    <th className="px-3 py-3 text-right">CPA</th>
+                    <th className="px-5 py-3 text-right">Verified ROAS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {analytics.byPlatform.map((row) => (
+                    <tr key={row.platform} className="hover:bg-white/[0.02]">
+                      <td className="px-5 py-3 font-medium uppercase text-white">
+                        {row.platform}
+                      </td>
+                      <td className="tabular px-3 py-3 text-right font-mono text-[#d1d5db]">
+                        ${row.spend.toLocaleString()}
+                      </td>
+                      <td className="tabular px-3 py-3 text-right font-mono text-[#8a8f98]">
+                        ${row.platformRevenue.toLocaleString()}
+                      </td>
+                      <td className="tabular px-3 py-3 text-right font-mono font-semibold text-emerald-400">
+                        ${row.verifiedRevenue.toLocaleString()}
+                      </td>
+                      <td className="tabular px-3 py-3 text-right font-mono text-[#d1d5db]">
+                        ${row.cpa}
+                      </td>
+                      <td className="tabular px-5 py-3 text-right font-mono font-semibold text-white">
+                        {row.roas}x
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* Autonomous Advertising Optimizer & Spend Governance */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Autonomous Optimization & Safety Controls
-            </span>
-            <h2 className="mt-1 text-xl font-bold text-white flex items-center gap-2">
-              <Bot className="h-5 w-5 text-orange-400" />3 Automation Levels, Hard Spend Caps &
-              Emergency Kill Switch
+        {/* Creative Fatigue Matrix */}
+        <div className="linear-panel rounded-2xl p-6">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <TrendingUp className="h-4 w-4 text-[#8a94f8]" />
+              Creative ID Performance & Fatigue Diagnostics
             </h2>
+            <span className="text-xs text-[#8a8f98]">
+              Linked deterministically via Creative Code
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {analytics.byCreative.map((cr) => (
+              <div key={cr.creativeCode} className="linear-subcard rounded-xl p-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[#8a94f8]">{cr.creativeCode}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      cr.fatigueScore >= 72
+                        ? 'bg-rose-500/15 text-rose-300'
+                        : 'bg-emerald-500/15 text-emerald-300'
+                    }`}
+                  >
+                    {cr.fatigueScore >= 72 ? 'fatigued' : 'healthy'}
+                  </span>
+                </div>
+                <div className="mt-1.5 font-medium text-white line-clamp-1">
+                  {cr.conceptName}
+                </div>
+                <div className="tabular mt-3 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-2.5 text-[11px]">
+                  <div>
+                    <span className="text-[#8a8f98]">ROAS</span>
+                    <div className="font-mono font-semibold text-white">{cr.roas}x</div>
+                  </div>
+                  <div>
+                    <span className="text-[#8a8f98]">CTR</span>
+                    <div className="font-mono font-semibold text-white">{cr.ctr}%</div>
+                  </div>
+                  <div>
+                    <span className="text-[#8a8f98]">Fatigue</span>
+                    <div
+                      className={`font-mono font-semibold ${
+                        cr.fatigueScore >= 72 ? 'text-rose-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {cr.fatigueScore}/100
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // VIEW 2: AUTOPILOT GOVERNANCE, BILLING & SYSTEM AUDIT LOGS
+  // --------------------------------------------------------------------------
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div className="text-xs font-medium text-[#8a94f8]">
+            Modules I, J & K · Autonomous Governance, Billing & Ops
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+            3-Level Autopilot Guardrails, Emergency Stop & Workspace Billing
+          </h1>
+        </div>
+        <button
+          type="button"
+          disabled={busy || automationConfig.emergencyStopActive}
+          onClick={handleExecuteCycle}
+          className="linear-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium disabled:opacity-40"
+        >
+          <Play className="h-3.5 w-3.5" />
+          Run Optimizer Cycle
+        </button>
+      </div>
+
+      {toast && (
+        <div className="rounded-xl border border-[#5e6ad2]/40 bg-[#5e6ad2]/15 px-4 py-3 text-xs text-white">
+          {toast}
+        </div>
+      )}
+
+      {/* Autopilot + Emergency Stop */}
+      <div className="linear-panel space-y-6 rounded-2xl p-6">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#8a94f8]">
+              <Bot className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-white">
+                Autonomous Budget & Creative Optimizer
+              </h2>
+              <p className="text-xs text-[#8a8f98]">
+                Max +{automationConfig.maxBudgetIncreasePct}% step · Max CPA $
+                {automationConfig.maxCpaLimit} · Bounded by ${automationConfig.dailySpendingLimit}
+                /day safety cap
+              </p>
+            </div>
           </div>
 
           <button
             type="button"
-            disabled={savingGov}
-            onClick={() => triggerEmergencyStop(!automationConfig.emergencyStopActive)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+            disabled={busy}
+            onClick={() => handleEmergencyStop(!automationConfig.emergencyStopActive)}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
               automationConfig.emergencyStopActive
                 ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                : 'bg-rose-600 text-white hover:bg-rose-500'
+                : 'border border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
             }`}
           >
-            <OctagonAlert className="h-4 w-4" />
+            <AlertOctagon className="h-4 w-4" />
             {automationConfig.emergencyStopActive
-              ? 'Release Emergency Stop (Move to Paused)'
-              : 'EMERGENCY PAUSE ALL CAMPAIGNS'}
+              ? 'Release Emergency Stop'
+              : 'Engage Emergency Stop'}
           </button>
         </div>
 
-        {/* 3 Automation Levels */}
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {[
-            {
-              level: 1 as AutomationLevel,
-              title: 'Level 1 — Recommendations Only',
-              desc: 'AI analyzes telemetry and proposes optimizations; human strategist approves every change.'
-            },
-            {
-              level: 2 as AutomationLevel,
-              title: 'Level 2 — Semi-Automatic',
-              desc: 'AI prepares new creative drafts, pauses broken/high-CPA losers, and queues scale steps for approval.'
-            },
-            {
-              level: 3 as AutomationLevel,
-              title: 'Level 3 — Controlled Autonomous',
-              desc: 'AI scales verified winners within max step %, rotates fatigued ads, and enforces hard spend caps.'
-            }
-          ].map((item) => {
-            const active = automationConfig.automationLevel === item.level;
-            return (
-              <button
-                key={item.level}
-                type="button"
-                onClick={() => updateAutomationSettings({ automationLevel: item.level })}
-                className={`rounded-xl border p-4 text-left transition ${
-                  active
-                    ? 'border-orange-500 bg-orange-500/10'
-                    : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-white">{item.title}</span>
-                  {active && (
-                    <span className="rounded bg-orange-500 px-2 py-0.5 text-[10px] font-bold text-slate-950">
-                      ACTIVE
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1.5 text-xs text-slate-400">{item.desc}</p>
-              </button>
-            );
-          })}
-        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-8">
+            {(
+              [
+                {
+                  level: 1 as AutomationLevel,
+                  title: 'Level 1 · Recommendations',
+                  desc: 'Surface diagnostics only; zero automated spend edits.'
+                },
+                {
+                  level: 2 as AutomationLevel,
+                  title: 'Level 2 · Safety Guardrails',
+                  desc: 'Auto-pause high-CPA spenders & queue scale steps.'
+                },
+                {
+                  level: 3 as AutomationLevel,
+                  title: 'Level 3 · Controlled Autopilot',
+                  desc: 'Scale verified winners within daily spending cap.'
+                }
+              ] as const
+            ).map((lvl) => {
+              const active = automationConfig.automationLevel === lvl.level;
+              return (
+                <button
+                  key={lvl.level}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => updateAutopilotSettings(lvl.level, limitInput, maxCpaInput)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    active
+                      ? 'border-[#5e6ad2] bg-[#5e6ad2]/12'
+                      : 'linear-subcard hover:border-white/[0.14]'
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-white">{lvl.title}</div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#8a8f98]">{lvl.desc}</p>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Hard Financial Guardrails + Rule Decisions */}
-        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-5 space-y-3 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-slate-300">
-              <Sliders className="h-4 w-4 text-orange-400" />
-              Financial Safety Guardrails
-            </div>
-            <div>
-              <label className="text-slate-400">Daily Organization Spend Cap ($)</label>
-              <input
-                type="number"
-                value={dailyCap}
-                onChange={(e) => setDailyCap(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-white"
-              />
-            </div>
-            <div>
-              <label className="text-slate-400">Monthly Spend Cap ($)</label>
-              <input
-                type="number"
-                value={monthlyCap}
-                onChange={(e) => setMonthlyCap(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-white"
-              />
-            </div>
+          <div className="linear-subcard space-y-3 rounded-xl p-4 lg:col-span-4 text-xs">
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="text-slate-400">Max Scale Step (%)</label>
+                <label className="text-[11px] text-[#8a8f98]">Daily Cap ($)</label>
                 <input
                   type="number"
-                  value={maxStepPct}
-                  onChange={(e) => setMaxStepPct(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-white"
+                  min={50}
+                  max={25000}
+                  value={limitInput}
+                  onChange={(e) => setLimitInput(Number(e.target.value))}
+                  className="tabular mt-1 w-full rounded-lg border border-white/[0.08] bg-[#090a0d] px-2.5 py-1.5 font-mono text-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-slate-400">Max CPA Ceiling ($)</label>
+                <label className="text-[11px] text-[#8a8f98]">Max CPA ($)</label>
                 <input
                   type="number"
-                  value={maxCpa}
-                  onChange={(e) => setMaxCpa(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-white"
+                  min={5}
+                  max={5000}
+                  value={maxCpaInput}
+                  onChange={(e) => setMaxCpaInput(Number(e.target.value))}
+                  className="tabular mt-1 w-full rounded-lg border border-white/[0.08] bg-[#090a0d] px-2.5 py-1.5 font-mono text-white focus:outline-none"
                 />
               </div>
             </div>
             <button
               type="button"
-              disabled={savingGov}
+              disabled={busy}
               onClick={() =>
-                updateAutomationSettings({
-                  dailySpendingLimit: dailyCap,
-                  monthlySpendingLimit: monthlyCap,
-                  maxBudgetIncreasePct: maxStepPct,
-                  maxCpaLimit: maxCpa
-                })
+                updateAutopilotSettings(automationConfig.automationLevel, limitInput, maxCpaInput)
               }
-              className="w-full rounded-lg bg-orange-500 py-2 font-bold text-slate-950 hover:bg-orange-400 disabled:opacity-50"
+              className="linear-btn-primary w-full rounded-lg py-2 font-medium"
             >
-              Save Spend Governance Caps
+              Save Guardrails
             </button>
           </div>
-
-          <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-950/80 p-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Live Autonomous Rule Evaluations (7 Blueprint Optimization Rules)
-            </h3>
-            <div className="mt-3 space-y-2.5 text-xs">
-              {optimizationDecisions.map((dec) => (
-                <div
-                  key={dec.id}
-                  className="rounded-lg border border-slate-800 bg-slate-900/70 p-3.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-white">
-                      {dec.campaignName} ({dec.platform.toUpperCase()})
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        dec.executionStatus === 'executed'
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : dec.executionStatus === 'paused_emergency'
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : 'bg-amber-500/15 text-amber-300'
-                      }`}
-                    >
-                      {dec.executionStatus.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-orange-300 font-medium">
-                    Trigger: {dec.conditionTriggered} → {dec.proposedAction}
-                  </div>
-                  <p className="mt-1 text-slate-400">{dec.explanation}</p>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
-        {/* Audit Trail */}
-        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Immutable Governance & Automation Audit Log
-          </h4>
-          <div className="mt-2.5 max-h-40 overflow-y-auto space-y-1.5 text-xs">
-            {automationLogs.map((log) => (
-              <div
-                key={log.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-900/70 px-3 py-1.5"
-              >
-                <div>
-                  <span className="font-semibold text-orange-300">{log.actor}:</span>{' '}
-                  <strong className="text-white">{log.action}</strong> —{' '}
-                  <span className="text-slate-300">{log.detail}</span>
+        {/* Optimization Decisions */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {optimizationDecisions.map((dec) => (
+            <div
+              key={dec.id}
+              className="linear-subcard flex flex-col justify-between space-y-3 rounded-xl p-4 text-xs"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono uppercase text-[#8a94f8]">{dec.platform}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                      dec.executionStatus === 'executed'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : dec.executionStatus === 'paused_emergency'
+                        ? 'bg-rose-500/15 text-rose-300'
+                        : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    {dec.executionStatus.replace(/_/g, ' ')}
+                  </span>
                 </div>
-                <span className="font-mono text-[10px] text-slate-500">{log.timestamp}</span>
+                <div className="font-semibold text-white">{dec.campaignName}</div>
+                <div className="text-[11px] text-[#9aa3ff]">{dec.conditionTriggered}</div>
+                <p className="leading-relaxed text-[#9ca3af]">{dec.explanation}</p>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* SaaS Billing Plans + Internal Platform Owner Admin Console */}
-      <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-                SaaS Subscription & Usage Metering
-              </span>
-              <h2 className="mt-1 text-xl font-bold text-white flex items-center gap-2">
-                <CreditCard className="h-5 w-5 text-orange-400" />
-                Commercial Pricing Tiers (Stripe Ready)
-              </h2>
+              <div className="rounded-lg border border-white/[0.06] bg-[#090a0d] p-2.5 text-[11px] font-medium text-emerald-300">
+                {dec.proposedAction}
+              </div>
             </div>
-            <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold uppercase text-emerald-300">
-              Current: {subscription.tier}
+          ))}
+        </div>
+      </div>
+
+      {/* Billing + Audit Log */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="linear-panel space-y-5 rounded-2xl p-6 lg:col-span-7">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <CreditCard className="h-4 w-4 text-[#8a94f8]" />
+              Workspace Subscription & Usage Metering
+            </h3>
+            <span className="text-xs text-emerald-400 uppercase font-medium">
+              {subscription.status}
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {PLANS.map((pl) => {
-              const isCurrent = subscription.tier === pl.tier;
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {PLAN_OPTIONS.map((plan) => {
+              const isCurrent = subscription.tier === plan.tier;
               return (
                 <div
-                  key={pl.tier}
-                  className={`rounded-xl border p-4 flex flex-col justify-between text-xs ${
-                    isCurrent
-                      ? 'border-orange-500 bg-orange-500/10'
-                      : 'border-slate-800 bg-slate-950/70'
+                  key={plan.tier}
+                  className={`flex flex-col justify-between rounded-xl border p-3.5 text-xs ${
+                    isCurrent ? 'border-[#5e6ad2] bg-[#5e6ad2]/12' : 'linear-subcard'
                   }`}
                 >
                   <div>
-                    <div className="font-bold text-sm text-white">{pl.name}</div>
-                    <div className="mt-1 text-lg font-extrabold text-orange-300">{pl.price}</div>
-                    <p className="mt-1 text-[11px] text-slate-400">{pl.desc}</p>
-                    <ul className="mt-3 space-y-1 text-[11px] text-slate-300">
-                      {pl.perks.map((pk, idx) => (
-                        <li key={idx}>• {pk}</li>
-                      ))}
-                    </ul>
+                    <div className="font-semibold text-white">{plan.label}</div>
+                    <div className="tabular mt-1 font-mono text-base font-semibold text-white">
+                      ${plan.monthlyPriceUsd}
+                      <span className="text-[10px] font-normal text-[#8a8f98]">/mo</span>
+                    </div>
                   </div>
                   <button
                     type="button"
-                    disabled={isCurrent || switchingPlan === pl.tier}
-                    onClick={() => handlePlanChange(pl.tier)}
-                    className={`mt-4 w-full rounded-lg py-2 font-semibold transition ${
-                      isCurrent
-                        ? 'bg-slate-800 text-slate-400'
-                        : 'bg-orange-500 text-slate-950 hover:bg-orange-400'
+                    disabled={isCurrent || busy}
+                    onClick={() => handleTierSwitch(plan.tier)}
+                    className={`mt-3 w-full rounded-lg py-1.5 text-[11px] font-medium ${
+                      isCurrent ? 'bg-emerald-500/15 text-emerald-300' : 'linear-btn-secondary'
                     }`}
                   >
-                    {isCurrent ? 'Active Plan' : 'Select Tier'}
+                    {isCurrent ? 'Active Plan' : 'Switch'}
                   </button>
                 </div>
               );
             })}
           </div>
-        </div>
 
-        {/* Internal Platform Admin Console */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 flex flex-col justify-between">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
-              Internal SaaS Owner View
-            </span>
-            <h3 className="mt-1 text-lg font-bold text-white flex items-center gap-2">
-              <Shield className="h-5 w-5 text-sky-400" />
-              Platform Admin & Telemetry
-            </h3>
-
-            {adminData && (
-              <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-                  <div className="text-slate-400">Platform MRR</div>
-                  <div className="mt-0.5 font-mono text-base font-bold text-emerald-400">
-                    ${adminData.kpis.monthlyRecurringRevenueUsd.toLocaleString()}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-                  <div className="text-slate-400">Active Orgs</div>
-                  <div className="mt-0.5 font-mono text-base font-bold text-white">
-                    {adminData.kpis.activeSubscriptions} / {adminData.kpis.totalRegisteredCustomers}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-                  <div className="text-slate-400">AI API Cost / Margin</div>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-white">
-                    ${adminData.kpis.aiApiConsumptionUsd} ({adminData.kpis.grossMarginPct}%)
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3">
-                  <div className="text-slate-400">Monthly Churn</div>
-                  <div className="mt-0.5 font-mono text-base font-bold text-sky-300">
-                    {adminData.kpis.monthlyChurnPct}%
-                  </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+            {[
+              { label: 'URL Scans', val: subscription.usageThisMonth.productScans },
+              { label: 'Research Runs', val: subscription.usageThisMonth.researchJobs },
+              { label: 'Creatives', val: subscription.usageThisMonth.creativeGenerations },
+              { label: 'Publishes', val: subscription.usageThisMonth.campaignPublishes }
+            ].map((u) => (
+              <div key={u.label} className="linear-subcard rounded-xl p-3.5">
+                <div className="text-[11px] text-[#8a8f98]">{u.label}</div>
+                <div className="tabular mt-1 font-mono text-base font-semibold text-white">
+                  {u.val}
                 </div>
               </div>
-            )}
-
-            <div className="mt-4 space-y-1.5 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-300">
-                <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                Workspace Metered Consumption
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 space-y-1 text-slate-300">
-                <div className="flex justify-between">
-                  <span>URL Product Scans</span>
-                  <strong className="font-mono">{subscription.usageThisMonth.productScans}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>10-Agent Research Jobs</span>
-                  <strong className="font-mono">{subscription.usageThisMonth.researchJobs}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Creatives Synthesized</span>
-                  <strong className="font-mono">
-                    {subscription.usageThisMonth.creativeGenerations}
-                  </strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Campaigns Published</span>
-                  <strong className="font-mono">
-                    {subscription.usageThisMonth.campaignPublishes}
-                  </strong>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
-      </section>
+
+        <div className="linear-panel space-y-4 rounded-2xl p-6 lg:col-span-5 text-xs">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Activity className="h-4 w-4 text-emerald-400" />
+              Immutable Audit Trail
+            </h3>
+            <span className="inline-flex items-center gap-1 text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {supabaseConfigured ? 'Supabase Synced' : 'Runtime Active'}
+            </span>
+          </div>
+
+          <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+            {automationLogs.slice(0, 10).map((log) => (
+              <div
+                key={log.id}
+                className="linear-subcard space-y-1 rounded-xl px-3.5 py-2.5 text-[11px]"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-white">{log.action}</span>
+                  <span className="text-[#6b7280]">{log.actor}</span>
+                </div>
+                <p className="text-[#9ca3af] leading-relaxed">{log.detail}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
