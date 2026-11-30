@@ -74,6 +74,10 @@ export interface ProductIntelligenceProfile {
     type: 'homepage' | 'category' | 'product' | 'checkout' | 'landing';
     title: string;
   }[];
+  liveSourceSummary?: string;
+  estimatedGrossMarginPct?: number;
+  breakEvenRoas?: number;
+  targetCpaUsd?: number;
   scanMode: 'live_html_ai' | 'live_html_deterministic' | 'blueprint_url_profile';
   scannedAt: string;
 }
@@ -106,6 +110,8 @@ export interface MarketOpportunityScore {
   estimatedCpcUsd: number;
   paymentPreferences: string[];
   seasonalPeak: string;
+  regulatoryNote?: string;
+  targetCpaUsd?: number;
   evidenceConfidence: 'high' | 'moderate' | 'exploratory';
 }
 
@@ -140,6 +146,7 @@ export interface CompetitorAdExample {
   id: string;
   network: AdvertisingPlatform;
   librarySource: string;
+  libraryUrl?: string;
   headline: string;
   primaryText: string;
   offerAngle: string;

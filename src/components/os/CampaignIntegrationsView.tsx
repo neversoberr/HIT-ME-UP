@@ -7,9 +7,8 @@ import {
   Lock,
   Pause,
   Play,
-  PlusCircle,
+  Plus,
   Rocket,
-  Split,
   Unlink
 } from 'lucide-react';
 import {
@@ -70,7 +69,6 @@ export function CampaignIntegrationsView({
     );
   };
 
-  // Live preview of anti-duplication budget split
   const weightTotal = selectedPlatforms.reduce((acc, p) => acc + (DEFAULT_WEIGHTS[p] || 15), 0);
   const previewSplit = selectedPlatforms.map((p) => {
     const rawPct = ((DEFAULT_WEIGHTS[p] || 15) / weightTotal) * 100;
@@ -100,7 +98,7 @@ export function CampaignIntegrationsView({
       } else {
         setActionMessage({
           type: 'ok',
-          text: `Created cross-platform campaign group (${json.data.campaigns.length} platform hierarchies) totaling exactly $${totalDailyBudget}/day — zero budget duplication.`
+          text: `Created ${json.data.campaigns.length} platform campaigns totaling $${totalDailyBudget}/day — zero cross-platform budget duplication.`
         });
         await onRefreshWorkspace();
       }
@@ -127,7 +125,7 @@ export function CampaignIntegrationsView({
       } else {
         setActionMessage({
           type: 'ok',
-          text: `Campaign ${action.toUpperCase()} succeeded.`
+          text: `Campaign ${action.toUpperCase()} executed cleanly.`
         });
         await onRefreshWorkspace();
       }
@@ -158,7 +156,7 @@ export function CampaignIntegrationsView({
         setActionMessage({
           type: 'ok',
           text: connect
-            ? `Connected ${integrationMatrix[platform]?.displayName} via OAuth state check + AES-256-GCM encrypted token vault.`
+            ? `Authorized ${integrationMatrix[platform]?.displayName} via AES-256-GCM encrypted OAuth vault.`
             : `Disconnected ${integrationMatrix[platform]?.displayName}.`
         });
         await onRefreshWorkspace();
@@ -169,310 +167,282 @@ export function CampaignIntegrationsView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div className="text-xs font-medium text-[#8a94f8]">
+            Module G · Campaign Execution & Network Adapters
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+            Anti-Duplication Campaign Builder & 9 Ad Networks
+          </h1>
+        </div>
+        <div className="tabular rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2 font-mono text-xs text-[#d1d5db]">
+          Daily Safety Cap: <strong className="text-emerald-400">${dailySpendingLimit}/day</strong>
+        </div>
+      </div>
+
       {actionMessage && (
         <div
-          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+          className={`rounded-xl border px-4 py-3 text-xs ${
             actionMessage.type === 'ok'
-              ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
-              : 'border-rose-500/40 bg-rose-950/40 text-rose-200'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+              : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
           }`}
         >
           {actionMessage.text}
         </div>
       )}
 
-      {/* Module G: Anti-Duplication Cross-Platform Campaign Builder */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Module G · Global Cross-Platform Campaign Builder
-            </span>
-            <h2 className="mt-1 text-xl font-bold text-white flex items-center gap-2">
-              <Split className="h-5 w-5 text-orange-400" />
-              Anti-Duplication Budget Engine & Native Object Mapper
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Prevents accidental N× overspend: your total daily budget is mathematically
-              partitioned across selected networks and mapped to each network’s native 3-tier
-              hierarchy.
-            </p>
-          </div>
-          <span className="rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-xs text-slate-300">
-            Org Safety Cap: <strong className="text-emerald-400">${dailySpendingLimit}/day</strong>
-          </span>
-        </div>
-
-        <form
-          onSubmit={handleCreateCampaignGroup}
-          className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3"
-        >
-          <div className="lg:col-span-2 space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs text-slate-400">Campaign Group Name</label>
-                <input
-                  type="text"
-                  value={campaignName}
-                  onChange={(e) => setCampaignName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400">Target Country ISO</label>
-                <input
-                  type="text"
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value.toUpperCase())}
-                  maxLength={2}
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-xs text-white"
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Total Consolidated Daily Budget (USD)</span>
-                <span className="font-mono text-sm font-bold text-orange-300">
-                  ${totalDailyBudget} / day
-                </span>
-              </div>
+      {/* Builder Card */}
+      <form
+        onSubmit={handleCreateCampaignGroup}
+        className="linear-panel grid grid-cols-1 gap-6 rounded-2xl p-6 lg:grid-cols-12"
+      >
+        <div className="space-y-5 lg:col-span-8">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs">
+            <div className="sm:col-span-2">
+              <label className="text-[#8a8f98]">Campaign Group Name</label>
               <input
-                type="range"
-                min={30}
-                max={Math.max(1000, dailySpendingLimit)}
-                step={10}
-                value={totalDailyBudget}
-                onChange={(e) => setTotalDailyBudget(Number(e.target.value))}
-                className="mt-2 w-full accent-orange-500"
+                type="text"
+                value={campaignName}
+                onChange={(e) => setCampaignName(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-[#090a0d] px-3.5 py-2.5 text-white focus:border-[#5e6ad2] focus:outline-none"
               />
             </div>
-
             <div>
-              <span className="block text-xs text-slate-400">
-                Select Advertising Networks (Universal <code className="text-orange-300">AdvertisingProvider</code>)
+              <label className="text-[#8a8f98]">Target Country ISO</label>
+              <input
+                type="text"
+                value={country}
+                onChange={(e) => setCountry(e.target.value.toUpperCase())}
+                maxLength={2}
+                className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-[#090a0d] px-3.5 py-2.5 font-mono text-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#8a8f98]">Consolidated Daily Budget (USD)</span>
+              <span className="tabular font-mono text-sm font-semibold text-white">
+                ${totalDailyBudget} / day
               </span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {(Object.keys(integrationMatrix) as AdvertisingPlatform[]).map((p) => {
-                  const active = selectedPlatforms.includes(p);
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => togglePlatform(p)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase transition ${
-                        active
-                          ? 'bg-orange-500 text-slate-950'
-                          : 'border border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
-                      }`}
-                    >
-                      {integrationMatrix[p].displayName}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
+            <input
+              type="range"
+              min={30}
+              max={Math.max(1000, dailySpendingLimit)}
+              step={10}
+              value={totalDailyBudget}
+              onChange={(e) => setTotalDailyBudget(Number(e.target.value))}
+              className="mt-2.5 w-full accent-[#5e6ad2]"
+            />
           </div>
 
-          {/* Live Budget Allocation Proof Box */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 flex flex-col justify-between">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Zero-Duplication Split Preview
-              </div>
-              <div className="mt-3 space-y-2 text-xs">
-                {previewSplit.map((item) => (
-                  <div
-                    key={item.platform}
-                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2"
+          <div>
+            <div className="text-xs text-[#8a8f98]">Target Ad Networks</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(Object.keys(integrationMatrix) as AdvertisingPlatform[]).map((p) => {
+                const active = selectedPlatforms.includes(p);
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => togglePlatform(p)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? 'bg-[#5e6ad2] text-white'
+                        : 'linear-btn-secondary'
+                    }`}
                   >
-                    <span className="font-medium uppercase text-slate-200">{item.platform}</span>
-                    <span className="font-mono text-slate-300">
-                      {item.pct}% → <strong className="text-white">${item.usd.toFixed(2)}</strong>
-                    </span>
-                  </div>
-                ))}
-              </div>
+                    {integrationMatrix[p].displayName}
+                  </button>
+                );
+              })}
             </div>
-
-            <button
-              type="submit"
-              disabled={creating || emergencyStopActive}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-orange-400 disabled:opacity-50"
-            >
-              <PlusCircle className="h-4 w-4" />
-              {creating ? 'Validating & Building...' : 'Build Validated Campaign Group'}
-            </button>
           </div>
-        </form>
+        </div>
 
-        {/* Active & Draft Campaigns Table */}
-        <div className="mt-6 overflow-x-auto rounded-xl border border-slate-800">
+        <div className="linear-subcard flex flex-col justify-between rounded-xl p-5 lg:col-span-4">
+          <div>
+            <div className="text-xs font-medium text-emerald-400">
+              Partitioned Spend (Zero Duplication)
+            </div>
+            <div className="mt-3 space-y-2 text-xs">
+              {previewSplit.map((item) => (
+                <div
+                  key={item.platform}
+                  className="flex items-center justify-between border-b border-white/[0.05] pb-2"
+                >
+                  <span className="uppercase text-[#d1d5db]">{item.platform}</span>
+                  <span className="tabular font-mono text-white">
+                    {item.pct}% → <strong>${item.usd.toFixed(2)}</strong>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={creating || emergencyStopActive}
+            className="linear-btn-primary mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium disabled:opacity-40"
+          >
+            <Plus className="h-4 w-4" />
+            {creating ? 'Building Hierarchy...' : 'Create Campaign Group'}
+          </button>
+        </div>
+      </form>
+
+      {/* Campaigns Table */}
+      <div className="linear-panel overflow-hidden rounded-2xl">
+        <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400 uppercase">
+            <thead className="border-b border-white/[0.07] bg-white/[0.02] text-[11px] font-medium text-[#8a8f98]">
               <tr>
-                <th className="px-4 py-3">Campaign & Native 3-Tier Hierarchy</th>
-                <th className="px-3 py-3">Platform</th>
-                <th className="px-3 py-3">Country</th>
-                <th className="px-3 py-3 text-right">Daily Budget</th>
-                <th className="px-3 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Execution Controls</th>
+                <th className="px-5 py-3.5">Campaign & Native 3-Tier Object Hierarchy</th>
+                <th className="px-3 py-3.5">Network</th>
+                <th className="px-3 py-3.5">Market</th>
+                <th className="px-3 py-3.5 text-right">Daily Spend</th>
+                <th className="px-3 py-3.5">State</th>
+                <th className="px-5 py-3.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80 bg-slate-900/40">
+            <tbody className="divide-y divide-white/[0.05]">
               {campaigns.map((cmp) => (
-                <tr key={cmp.id} className="hover:bg-slate-800/40">
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-white">{cmp.name}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-400">
-                      {cmp.hierarchy.objectLabels[0]}: <span className="text-slate-300">{cmp.hierarchy.topLevelName}</span>{' '}
-                      → {cmp.hierarchy.objectLabels[1]}: <span className="text-slate-300">{cmp.hierarchy.midLevelName}</span>{' '}
-                      → {cmp.hierarchy.objectLabels[2]}: <span className="text-orange-300">{cmp.hierarchy.leafName}</span>
+                <tr key={cmp.id} className="hover:bg-white/[0.02]">
+                  <td className="px-5 py-3.5">
+                    <div className="font-medium text-white">{cmp.name}</div>
+                    <div className="mt-0.5 text-[11px] text-[#6b7280]">
+                      {cmp.hierarchy.objectLabels[0]}: {cmp.hierarchy.topLevelName} →{' '}
+                      {cmp.hierarchy.objectLabels[1]}: {cmp.hierarchy.midLevelName} →{' '}
+                      <span className="text-[#9aa3ff]">{cmp.hierarchy.leafName}</span>
                     </div>
                   </td>
-                  <td className="px-3 py-3 uppercase font-semibold text-slate-200">
+                  <td className="px-3 py-3.5 font-medium uppercase text-[#d1d5db]">
                     {cmp.platform}
                   </td>
-                  <td className="px-3 py-3 font-mono text-slate-300">{cmp.country}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-white">
+                  <td className="px-3 py-3.5 font-mono text-[#9ca3af]">{cmp.country}</td>
+                  <td className="tabular px-3 py-3.5 text-right font-mono font-semibold text-white">
                     ${cmp.dailyBudget.toFixed(2)}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-3.5">
                     <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                         cmp.status === 'active'
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : cmp.status === 'emergency_paused'
                           ? 'bg-rose-500/20 text-rose-300'
                           : cmp.status === 'validated'
-                          ? 'bg-sky-500/15 text-sky-300'
+                          ? 'bg-[#5e6ad2]/20 text-[#9aa3ff]'
                           : 'bg-amber-500/15 text-amber-300'
                       }`}
                     >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
                       {cmp.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      {cmp.status !== 'active' && (
-                        <button
-                          type="button"
-                          disabled={busyId === cmp.id || emergencyStopActive}
-                          onClick={() =>
-                            handleCampaignAction(
-                              cmp.id,
-                              cmp.status === 'paused' ? 'resume' : 'publish'
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40"
-                        >
-                          {cmp.status === 'paused' ? (
-                            <>
-                              <Play className="h-3 w-3" /> Resume
-                            </>
-                          ) : (
-                            <>
-                              <Rocket className="h-3 w-3" /> Publish
-                            </>
-                          )}
-                        </button>
-                      )}
-                      {cmp.status === 'active' && (
-                        <button
-                          type="button"
-                          disabled={busyId === cmp.id}
-                          onClick={() => handleCampaignAction(cmp.id, 'pause')}
-                          className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/30"
-                        >
-                          <Pause className="h-3 w-3" /> Pause
-                        </button>
-                      )}
-                    </div>
+                  <td className="px-5 py-3.5 text-right">
+                    {cmp.status !== 'active' ? (
+                      <button
+                        type="button"
+                        disabled={busyId === cmp.id || emergencyStopActive}
+                        onClick={() =>
+                          handleCampaignAction(
+                            cmp.id,
+                            cmp.status === 'paused' ? 'resume' : 'publish'
+                          )
+                        }
+                        className="linear-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium disabled:opacity-40"
+                      >
+                        {cmp.status === 'paused' ? (
+                          <>
+                            <Play className="h-3 w-3 text-emerald-400" /> Resume
+                          </>
+                        ) : (
+                          <>
+                            <Rocket className="h-3 w-3 text-[#8a94f8]" /> Publish
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyId === cmp.id}
+                        onClick={() => handleCampaignAction(cmp.id, 'pause')}
+                        className="linear-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                      >
+                        <Pause className="h-3 w-3 text-amber-300" /> Pause
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
+      </div>
 
-      {/* Universal AdvertisingProvider OAuth Integrations Matrix */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-              Universal AdvertisingProvider Layer
-            </span>
-            <h2 className="mt-1 text-xl font-bold text-white flex items-center gap-2">
-              <Lock className="h-5 w-5 text-emerald-400" />9 Ad Network OAuth Connectors & API Matrix
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Tokens are encrypted with AES-256-GCM before database storage and verified for scopes
-              before any live campaign mutation.
-            </p>
-          </div>
+      {/* 9 Ad Network OAuth Grid */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Lock className="h-4 w-4 text-emerald-400" />
+          <h2 className="text-base font-semibold text-white">
+            Universal AdvertisingProvider OAuth Vault (AES-256-GCM)
+          </h2>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {accounts.map((acct) => {
             const spec = integrationMatrix[acct.platform];
             const isConnected = acct.status === 'connected';
             return (
               <div
                 key={acct.id}
-                className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 flex flex-col justify-between"
+                className="linear-panel flex flex-col justify-between rounded-2xl p-5"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-sm text-white">{acct.displayName}</h3>
+                    <h3 className="text-sm font-semibold text-white">{acct.displayName}</h3>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                         isConnected
                           ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-slate-800 text-slate-400'
+                          : 'bg-white/[0.05] text-[#8a8f98]'
                       }`}
                     >
                       {isConnected && <CheckCircle2 className="h-3 w-3" />}
-                      {acct.status.replace('_', ' ')}
+                      {isConnected ? 'Connected' : 'Disconnected'}
                     </span>
                   </div>
 
                   {spec && (
-                    <div className="mt-3 space-y-1 text-[11px] text-slate-400">
+                    <div className="mt-3 space-y-1 text-[11px] text-[#8a8f98]">
                       <div>
-                        <strong className="text-slate-300">Hierarchy:</strong>{' '}
                         {spec.topLevelObject} → {spec.midLevelObject} → {spec.leafObject}
                       </div>
-                      <div>
-                        <strong className="text-slate-300">Research:</strong> {spec.researchSource}
-                      </div>
-                      <div>
-                        <strong className="text-slate-300">Execution API:</strong>{' '}
-                        {spec.campaignApi}
-                      </div>
+                      <div>API: {spec.campaignApi}</div>
                     </div>
                   )}
 
                   {acct.accountName && (
-                    <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-950/20 px-2.5 py-1.5 text-[11px] text-emerald-300">
-                      Account: <strong>{acct.accountName}</strong> ({acct.externalAccountId})
+                    <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-1.5 font-mono text-[11px] text-emerald-300">
+                      {acct.accountName} ({acct.externalAccountId})
                     </div>
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-                  <span className="text-[10px] text-slate-500">
-                    {acct.oauthConfiguredInEnv ? 'Live OAuth Keys Set' : 'Adapter Sandbox Ready'}
+                <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3.5">
+                  <span className="text-[11px] text-[#6b7280]">
+                    {acct.oauthConfiguredInEnv ? 'Live OAuth Keys' : 'Sandbox Ready'}
                   </span>
                   <button
                     type="button"
                     disabled={busyId === acct.platform}
                     onClick={() => handleIntegrationToggle(acct.platform, !isConnected)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      isConnected
-                        ? 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-rose-500/50 hover:text-rose-300'
-                        : 'bg-orange-500 text-slate-950 hover:bg-orange-400'
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      isConnected ? 'linear-btn-secondary' : 'linear-btn-primary'
                     }`}
                   >
                     {isConnected ? (
@@ -481,7 +451,7 @@ export function CampaignIntegrationsView({
                       </>
                     ) : (
                       <>
-                        <Link2 className="h-3.5 w-3.5" /> Authorize OAuth
+                        <Link2 className="h-3.5 w-3.5" /> Connect OAuth
                       </>
                     )}
                   </button>
@@ -490,7 +460,7 @@ export function CampaignIntegrationsView({
             );
           })}
         </div>
-      </section>
+      </div>
     </div>
   );
 }
